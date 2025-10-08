@@ -1,9 +1,9 @@
-# 小坦克YOLO目标识别系统
+# 反无人机瞄准辅助系统
 # 源代码包初始化文件
 
 __version__ = "1.0.0"
 __author__ = "Tank Vision Team"
-__description__ = "小坦克YOLO目标识别系统"
+__description__ = "反无人机瞄准辅助系统"
 
 # 导出主要模块
 from .camera import CameraManager

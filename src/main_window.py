@@ -80,7 +80,7 @@ class MainWindow:
     def setup_gui(self):
         """设置GUI界面"""
         self.root = tk.Tk()
-        self.root.title("小坦克YOLO目标识别系统")
+        self.root.title("反无人机瞄准辅助系统")
         self.root.geometry("1200x800")  # 增加窗口尺寸，提供更好的显示效果
         self.root.resizable(True, True)
         self.root.minsize(800, 600)  # 设置最小窗口尺寸
@@ -817,7 +817,7 @@ class MainWindow:
     
     def run(self):
         """运行主程序"""
-        self.logger.info("启动小坦克YOLO目标识别系统")
+        self.logger.info("启动反无人机瞄准辅助系统")
         self.root.mainloop()
 
 def main():

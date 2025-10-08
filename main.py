@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
 """
-小坦克YOLO目标识别系统
-主程序入口
+反无人机瞄准辅助系统
+主程序入口文件
 
-运行方式:
-python main.py
-& e:/JC/LAB/ArmyAttack/venv/Scripts/Activate.ps1
-功能特性:
-- 实时摄像头视频流
-- YOLOv11目标检测
-- 可调节瞄准线系统
-- 瞄准线校准功能
-- 直观的GUI界面
-- 有问题联系小莫同学 1443750230@qq.com
+功能:
+- 启动GUI界面
+- 初始化系统组件
+- 处理程序退出
 """
 
 import sys
@@ -53,7 +47,7 @@ def setup_logging():
     
     logger = logging.getLogger(__name__)
     logger.info("=" * 50)
-    logger.info("小坦克YOLO目标识别系统启动")
+    logger.info("反无人机瞄准辅助系统启动")
     logger.info("=" * 50)
     
     return logger
@@ -112,7 +106,7 @@ def main():
         
         # 显示启动信息
         print("=" * 60)
-        print("🎯 小坦克YOLO目标识别系统")
+        print("🎯 反无人机瞄准辅助系统")
         print("=" * 60)
         print("功能特性:")
         print("  ✓ 实时摄像头视频流")
