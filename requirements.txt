@@ -1,0 +1,19 @@
+# 小坦克YOLO目标识别系统 - 核心依赖包
+
+# 核心功能包
+ultralytics>=8.0.0          # YOLOV11模型
+opencv-python>=4.8.0        # OpenCV计算机视觉库
+numpy>=1.21.0               # 数值计算库
+pillow>=9.0.0               # 图像处理库
+
+# GUI界面
+customtkinter>=5.0.0        # 现代化tkinter界面库
+
+# 系统监控
+psutil>=5.8.0              # 系统性能监控
+
+# 安装命令:
+# pip install -r requirements.txt
+
+# 使用清华源加速安装:
+# pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
