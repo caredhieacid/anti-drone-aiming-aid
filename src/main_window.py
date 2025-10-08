@@ -334,6 +334,86 @@ class MainWindow:
         # 初始化YOLO检测器
         if not self.yolo_detector.initialize():
             messagebox.showwarning("警告", "YOLO模型初始化失败，检测功能可能不可用")
+        
+        # 尝试训练靶子检测模型（如果数据集存在）
+        self.check_and_train_target_model()
+    
+    def check_and_train_target_model(self):
+        """检查并训练靶子检测模型"""
+        try:
+            import os
+            dataset_yaml = "datasets/targets/target.yaml"
+            model_path = "models/target_detection.pt"
+            
+            # 检查是否已有训练好的模型
+            if os.path.exists(model_path):
+                self.logger.info("发现已训练的靶子检测模型")
+                return
+            
+            # 检查数据集是否存在
+            if not os.path.exists(dataset_yaml):
+                self.logger.warning("靶子数据集不存在，跳过模型训练")
+                return
+            
+            # 检查训练数据是否存在
+            train_images_dir = "datasets/targets/images/train"
+            if not os.path.exists(train_images_dir) or len(os.listdir(train_images_dir)) == 0:
+                self.logger.warning("训练图片不存在，跳过模型训练")
+                return
+            
+            # 询问用户是否要训练模型
+            result = messagebox.askyesno(
+                "训练靶子检测模型",
+                "检测到靶子数据集，是否要训练专用的靶子检测模型？\n"
+                "训练可能需要几分钟时间，但会提高靶子检测精度。"
+            )
+            
+            if result:
+                self.train_target_model_async()
+                
+        except Exception as e:
+            self.logger.error(f"检查靶子模型时出错: {e}")
+    
+    def train_target_model_async(self):
+        """异步训练靶子检测模型"""
+        def train_worker():
+            try:
+                self.logger.info("开始训练靶子检测模型...")
+                
+                # 在状态栏显示训练信息
+                self.root.after(0, lambda: self.update_status("正在训练靶子检测模型..."))
+                
+                # 训练模型（使用较少的epochs进行快速训练）
+                success = self.yolo_detector.train_target_model(
+                    dataset_yaml="datasets/targets/target.yaml",
+                    epochs=50,  # 减少训练轮数以节省时间
+                    imgsz=640
+                )
+                
+                if success:
+                    self.root.after(0, lambda: messagebox.showinfo(
+                        "训练完成", 
+                        "靶子检测模型训练完成！\n现在可以使用专用模型进行更精确的靶子检测。"
+                    ))
+                    self.root.after(0, lambda: self.update_status("靶子检测模型训练完成"))
+                else:
+                    self.root.after(0, lambda: messagebox.showerror(
+                        "训练失败", 
+                        "靶子检测模型训练失败，将使用通用模型。"
+                    ))
+                    self.root.after(0, lambda: self.update_status("模型训练失败"))
+                    
+            except Exception as e:
+                self.logger.error(f"训练靶子模型时出错: {e}")
+                self.root.after(0, lambda: messagebox.showerror(
+                    "训练错误", 
+                    f"训练过程中出现错误: {e}"
+                ))
+                self.root.after(0, lambda: self.update_status("模型训练出错"))
+        
+        # 在后台线程中训练
+        train_thread = threading.Thread(target=train_worker, daemon=True)
+        train_thread.start()
     
     def toggle_camera(self):
         """切换摄像头状态"""
@@ -383,7 +463,16 @@ class MainWindow:
             # YOLO检测
             detections = []
             if self.detection_enabled and self.yolo_detector:
-                detections = self.yolo_detector.detect(frame)
+                # 首先尝试使用专用的靶子检测模型
+                target_detections = self.yolo_detector.detect_targets(frame)
+                detections.extend(target_detections)
+                
+                # 如果没有检测到靶子，或者用户启用了通用检测，也使用通用模型
+                general_detections = self.yolo_detector.detect(frame)
+                # 过滤掉非人员的通用检测结果，避免重复
+                person_detections = [d for d in general_detections if d.get('class_name') == 'person']
+                detections.extend(person_detections)
+                
                 if detections:
                     processed_frame = self.yolo_detector.draw_detections(processed_frame, detections)
             

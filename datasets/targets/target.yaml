@@ -1,0 +1,22 @@
+# Target Detection Dataset Configuration
+# Dataset for archery/shooting target detection
+
+# Dataset root directory
+path: datasets/targets
+
+# Train/val/test sets as directories relative to 'path'
+train: images/train  # training images
+val: images/val      # validation images
+test:                # test images (optional)
+
+# Classes
+names:
+  0: target          # archery/shooting target
+  1: bullseye        # center bullseye
+  2: ring            # target rings
+
+# Number of classes
+nc: 3
+
+# Download script/URL (optional)
+# download: https://example.com/target_dataset.zip

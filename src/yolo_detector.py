@@ -24,10 +24,14 @@ class YOLODetector:
         self.model_path = model_path
         self.confidence = confidence
         self.model: Optional[YOLO] = None
+        self.target_model: Optional[YOLO] = None  # 专门用于靶子检测的模型
+        
+        # 目标类别配置
         self.target_classes = {
             'person': 0,  # 人员（荧光衣检测）
-            'target': None,  # 靶子（需要自定义训练）
-            'bullseye': None,  # 靶心（需要自定义训练）
+            'target': 0,  # 靶子
+            'bullseye': 1,  # 靶心
+            'ring': 2,  # 环数
         }
         
         # 目标颜色配置
@@ -35,6 +39,7 @@ class YOLODetector:
             'person': (0, 255, 0),      # 绿色 - 人员
             'target': (0, 0, 255),      # 红色 - 靶子
             'bullseye': (255, 0, 0),    # 蓝色 - 靶心
+            'ring': (0, 255, 255),      # 青色 - 环数
             'default': (255, 255, 0),   # 黄色 - 默认
         }
         
@@ -62,10 +67,108 @@ class YOLODetector:
             if hasattr(self.model, 'names'):
                 self.logger.info(f"模型支持的类别: {self.model.names}")
             
+            # 尝试加载靶子检测模型
+            self.load_target_model()
+            
             return True
             
         except Exception as e:
             self.logger.error(f"YOLO模型初始化失败: {e}")
+            return False
+    
+    def load_target_model(self, target_model_path: Optional[str] = None) -> bool:
+        """
+        加载靶子检测模型
+        
+        Args:
+            target_model_path: 靶子模型路径，如果为None则使用默认路径
+            
+        Returns:
+            bool: 加载是否成功
+        """
+        try:
+            # 默认靶子模型路径
+            if target_model_path is None:
+                target_model_path = "models/target_detection.pt"
+            
+            # 检查模型文件是否存在
+            if not os.path.exists(target_model_path):
+                self.logger.warning(f"靶子检测模型不存在: {target_model_path}")
+                self.logger.info("将使用通用YOLO模型进行靶子检测")
+                return False
+            
+            # 加载靶子检测模型
+            self.target_model = YOLO(target_model_path)
+            self.logger.info(f"靶子检测模型加载成功: {target_model_path}")
+            
+            # 获取靶子模型类别信息
+            if hasattr(self.target_model, 'names'):
+                self.logger.info(f"靶子模型支持的类别: {self.target_model.names}")
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"靶子检测模型加载失败: {e}")
+            return False
+    
+    def train_target_model(self, dataset_yaml: str = "datasets/targets/target.yaml", 
+                          epochs: int = 100, imgsz: int = 640) -> bool:
+        """
+        训练靶子检测模型
+        
+        Args:
+            dataset_yaml: 数据集配置文件路径
+            epochs: 训练轮数
+            imgsz: 图像尺寸
+            
+        Returns:
+            bool: 训练是否成功
+        """
+        try:
+            # 检查数据集配置文件是否存在
+            if not os.path.exists(dataset_yaml):
+                self.logger.error(f"数据集配置文件不存在: {dataset_yaml}")
+                return False
+            
+            # 创建模型目录
+            os.makedirs("models", exist_ok=True)
+            
+            # 使用YOLOv11n作为基础模型进行训练
+            model = YOLO("yolo11n.pt")
+            
+            self.logger.info(f"开始训练靶子检测模型...")
+            self.logger.info(f"数据集: {dataset_yaml}")
+            self.logger.info(f"训练轮数: {epochs}")
+            self.logger.info(f"图像尺寸: {imgsz}")
+            
+            # 开始训练
+            results = model.train(
+                data=dataset_yaml,
+                epochs=epochs,
+                imgsz=imgsz,
+                project="models",
+                name="target_detection",
+                save=True,
+                verbose=True
+            )
+            
+            # 保存最佳模型
+            best_model_path = "models/target_detection/weights/best.pt"
+            if os.path.exists(best_model_path):
+                # 复制到标准位置
+                import shutil
+                shutil.copy2(best_model_path, "models/target_detection.pt")
+                self.logger.info(f"靶子检测模型训练完成: models/target_detection.pt")
+                
+                # 加载新训练的模型
+                self.load_target_model("models/target_detection.pt")
+                return True
+            else:
+                self.logger.error("训练完成但未找到最佳模型文件")
+                return False
+                
+        except Exception as e:
+            self.logger.error(f"靶子检测模型训练失败: {e}")
             return False
     
     def detect(self, frame: np.ndarray) -> List[Dict]:
@@ -117,6 +220,58 @@ class YOLODetector:
         except Exception as e:
             self.logger.error(f"目标检测失败: {e}")
             return []
+    
+    def detect_targets(self, frame: np.ndarray) -> List[Dict]:
+        """
+        专门检测靶子的方法
+        
+        Args:
+            frame: 输入图像帧
+            
+        Returns:
+            List[Dict]: 靶子检测结果列表
+        """
+        # 如果有专门的靶子模型，使用靶子模型
+        if self.target_model is not None:
+            try:
+                results = self.target_model(frame, conf=self.confidence, verbose=False)
+                
+                detections = []
+                for result in results:
+                    boxes = result.boxes
+                    if boxes is not None:
+                        for box in boxes:
+                            # 获取边界框坐标
+                            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                            
+                            # 获取置信度和类别
+                            confidence = float(box.conf[0].cpu().numpy())
+                            class_id = int(box.cls[0].cpu().numpy())
+                            
+                            # 获取类别名称
+                            class_name = self.target_model.names.get(class_id, f"class_{class_id}")
+                            
+                            detection = {
+                                'bbox': [int(x1), int(y1), int(x2), int(y2)],
+                                'confidence': confidence,
+                                'class_id': class_id,
+                                'class_name': class_name,
+                                'center': [int((x1 + x2) / 2), int((y1 + y2) / 2)],
+                                'area': int((x2 - x1) * (y2 - y1)),
+                                'type': 'target'  # 标记为靶子检测结果
+                            }
+                            
+                            detections.append(detection)
+                
+                return detections
+                
+            except Exception as e:
+                self.logger.error(f"靶子检测失败: {e}")
+                return []
+        else:
+            # 如果没有专门的靶子模型，使用通用模型
+            self.logger.warning("使用通用模型进行靶子检测（精度可能较低）")
+            return self.detect(frame)
     
     def draw_detections(self, frame: np.ndarray, detections: List[Dict]) -> np.ndarray:
         """
